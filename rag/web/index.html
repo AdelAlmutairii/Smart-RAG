@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Data Management RAG</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+
+<header>
+  <a class="name" href="#/ask"><img src="/icon.svg" alt="" width="28" height="28">Data Management RAG</a>
+  <nav aria-label="Pages">
+    <a href="#/ask">Ask</a>
+    <a href="#/documents">Documents <span id="document-count"></span></a>
+    <a href="#/columns">Columns <span id="column-count"></span></a>
+  </nav>
+  <button type="button" id="model" class="quiet"><span class="dot"></span><span id="model-name">Looking for Qwen</span></button>
+</header>
+
+<div id="notice" role="status" hidden></div>
+
+<main>
+  <section id="welcome" hidden>
+    <div>
+      <h1>Ask questions about your documents</h1>
+      <p>Everything runs on this computer. Three things are needed:</p>
+      <ol class="steps">
+        <li id="step-qwen"><h2>Qwen, the language model</h2><p></p><button type="button" id="setup">Set it up</button></li>
+        <li id="step-search"><h2>The search model</h2><p></p></li>
+        <li id="step-documents"><h2>Documents</h2>
+          <p>Word, PDF, PowerPoint, Excel, web pages or plain text. Drop them anywhere on this page, or:</p>
+          <div class="row">
+            <button type="button" class="add-files main">Add files</button>
+            <button type="button" class="add-folder">Add a folder</button>
+          </div></li>
+      </ol>
+    </div>
+    <figure>
+      <blockquote>The air conditioning was off for <mark>two full days</mark> last week, <mark>15 and 16 June 2025</mark>. <span class="passage">It was over 35 degrees at our desks and several of our staff had to work from home.</span></blockquote>
+      <table>
+        <tr><th>incident_date</th><td>2025-06-15</td></tr>
+        <tr><th>downtime_hours</th><td>48</td></tr>
+        <tr><th>city</th><td><span class="blank">blank</span></td></tr>
+      </table>
+      <figcaption>
+        <p><mark>Columns.</mark> Qwen reads every document and fills in the columns you define. Where the document does not say, like the city here, the cell stays blank.</p>
+        <p><span class="passage">Meaning.</span> Every passage can also be found by what it says. This one fits “Where was it too hot to work?” without using those words.</p>
+        <p>A question uses both.</p>
+      </figcaption>
+    </figure>
+  </section>
+
+  <section id="ask" hidden>
+    <form id="ask-form">
+      <label for="question">What do you want to know?</label>
+      <div class="field">
+        <textarea id="question" rows="1" dir="auto" required></textarea>
+        <button class="main" id="ask-button">Ask</button>
+      </div>
+      <fieldset>
+        <legend>Search by</legend>
+        <label><input type="radio" name="only" value="" checked>columns and meaning</label>
+        <label><input type="radio" name="only" value="columns">columns only</label>
+        <label><input type="radio" name="only" value="meaning">meaning only</label>
+      </fieldset>
+    </form>
+    <div id="answers" aria-live="polite"></div>
+  </section>
+
+  <section id="documents" hidden>
+    <div class="head">
+      <h1>Documents</h1>
+      <div class="row">
+        <button type="button" class="add-files main">Add files</button>
+        <button type="button" class="add-folder">Add a folder</button>
+        <a class="button" href="/api/table.csv" download>Download the table</a>
+      </div>
+    </div>
+    <div id="unreadable"></div>
+    <input type="search" id="filter" placeholder="Filter by name or value" aria-label="Filter by name or value" autocomplete="off">
+    <div class="scroll"><table id="table"></table></div>
+    <p class="legend" id="legend"><span><span class="blank">blank</span> the document does not say</span><span><span class="doubtful">value</span> Qwen suggested this but a check failed, so it counts as blank</span></p>
+  </section>
+
+  <section id="columns" hidden>
+    <div class="head"><h1>Columns</h1></div>
+    <p class="intro">Each column is a question that Qwen answers about every document. Say exactly what you want: the unit of a number, which of several dates, what does not count. After saving, only new and changed questions are asked.</p>
+    <form id="columns-form">
+      <div id="column-list"></div>
+      <div class="row">
+        <button type="button" id="add-column">Add a column</button>
+        <button class="main" id="save-columns">Save</button>
+        <span id="columns-message" role="status"></span>
+      </div>
+    </form>
+  </section>
+</main>
+
+<dialog id="document" aria-labelledby="document-name">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h1 id="document-name"></h1>
+  <dl id="document-cells"></dl>
+  <details id="document-text"><summary>Full text</summary><pre dir="auto"></pre></details>
+  <button type="button" id="remove-document">Remove this document</button>
+</dialog>
+
+<dialog id="connection" aria-labelledby="connection-title">
+  <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+  <h1 id="connection-title">Connect Qwen</h1>
+  <p id="connection-state"></p>
+  <p>The app reads your documents with Qwen, a language model that runs on your own computer. The 4B version is enough and takes about 3 GB. Choose one way to run it; this page notices by itself when Qwen is there.</p>
+  <details open><summary>Ollama, the simplest</summary>
+    <ol>
+      <li>Install it from <a href="https://ollama.com/download/windows" target="_blank" rel="noreferrer">ollama.com/download/windows</a> and open it.</li>
+      <li>Press the Windows key, type <code>cmd</code> and press Enter. In the window that opens, run <code>ollama pull qwen3.5:4b</code></li>
+    </ol>
+  </details>
+  <details><summary>LM Studio</summary>
+    <ol>
+      <li>Install it from <a href="https://lmstudio.ai" target="_blank" rel="noreferrer">lmstudio.ai</a> and download Qwen3.5 4B in it.</li>
+      <li>Load the model with a context length of 32768, and start the local server.</li>
+    </ol>
+  </details>
+  <details><summary>llama.cpp</summary>
+    <ol>
+      <li>In a terminal, run <code>winget install llama.cpp</code></li>
+      <li>Open a new terminal and run <code>llama-server -hf ggml-org/Qwen3.5-4B-GGUF -c 32768 -np 4 --cache-ram 0</code></li>
+    </ol>
+  </details>
+  <form id="connection-form">
+    <h2>Somewhere else, or another model</h2>
+    <label>Address <input id="address" placeholder="auto, or for example 192.168.1.20:1234" autocomplete="off" spellcheck="false"></label>
+    <label>Model <input id="model-choice" placeholder="auto, or the name the server uses" autocomplete="off" spellcheck="false"></label>
+    <button>Save and connect</button>
+  </form>
+</dialog>
+
+<input type="file" id="files" multiple hidden>
+<input type="file" id="folder" webkitdirectory hidden>
+<div id="drop" aria-hidden="true">Drop to add</div>
+<noscript>This page needs JavaScript.</noscript>
+</body>
+</html>
