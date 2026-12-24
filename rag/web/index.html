@@ -10,13 +10,30 @@
 </head>
 <body>
 
+<svg hidden>
+  <symbol id="icon-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="icon-new" viewBox="0 0 24 24"><path d="M12 4.5H7A2.5 2.5 0 0 0 4.5 7v10A2.5 2.5 0 0 0 7 19.5h10a2.5 2.5 0 0 0 2.5-2.5v-5M9.5 14.5l.7-3.1 7.7-7.7a1.7 1.7 0 0 1 2.4 2.4l-7.7 7.7z"/></symbol>
+  <symbol id="icon-documents" viewBox="0 0 24 24"><path d="M13.5 3.5H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9zV9H19M8.5 13h7M8.5 16.5h4.5"/></symbol>
+  <symbol id="icon-columns" viewBox="0 0 24 24"><rect x="4" y="4.5" width="16" height="15" rx="2"/><path d="M4 9.5h16M10 9.5v10"/></symbol>
+  <symbol id="icon-remove" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.3 10.5v5.5M13.7 10.5v5.5"/></symbol>
+  <symbol id="icon-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="icon-choose" viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></symbol>
+  <symbol id="icon-ask" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11.5l6-6 6 6"/></symbol>
+</svg>
+
+<button type="button" id="menu" class="round" title="Menu" aria-controls="side"><svg class="icon"><use href="#icon-menu"/></svg></button>
+<nav id="side" aria-label="Pages and chats">
+  <a href="#/ask" title="New chat"><svg class="icon"><use href="#icon-new"/></svg><span>New chat</span></a>
+  <a href="#/documents" title="Documents"><svg class="icon"><use href="#icon-documents"/></svg><span>Documents</span><small id="document-count"></small></a>
+  <a href="#/columns" title="Columns"><svg class="icon"><use href="#icon-columns"/></svg><span>Columns</span><small id="column-count"></small></a>
+  <h2 id="chats-title" hidden>Chats</h2>
+  <ul id="chats"></ul>
+</nav>
+<div id="shade"></div>
+<template id="chat-row"><li><a><span dir="auto"></span></a><button type="button" class="round"><svg class="icon"><use href="#icon-remove"/></svg></button></li></template>
+
 <header>
-  <a class="name" href="#/ask"><img src="/icon.svg" alt="" width="28" height="28">Data Management RAG</a>
-  <nav aria-label="Pages">
-    <a href="#/ask">Ask</a>
-    <a href="#/documents">Documents <span id="document-count"></span></a>
-    <a href="#/columns">Columns <span id="column-count"></span></a>
-  </nav>
+  <a class="name" href="#/ask">Data Management RAG</a>
   <button type="button" id="model" class="quiet"><span class="dot"></span><span id="model-name">Looking for Qwen</span></button>
 </header>
 
@@ -54,20 +71,24 @@
   </section>
 
   <section id="ask" hidden>
+    <div id="greeting">
+      <img src="/icon.svg" alt="" width="44" height="44">
+      <h1>What do you want to know?</h1>
+    </div>
+    <div id="thread" hidden></div>
     <form id="ask-form">
-      <label for="question">What do you want to know?</label>
       <div class="field">
-        <textarea id="question" rows="1" dir="auto" required></textarea>
-        <button class="main" id="ask-button">Ask</button>
+        <button type="button" class="add-files round" title="Add documents"><svg class="icon"><use href="#icon-add"/></svg></button>
+        <textarea id="question" rows="1" dir="auto" placeholder="Ask about your documents" aria-label="Your question"></textarea>
+        <label class="choice"><select id="only" title="Search by" aria-label="Search by">
+          <option value="">Columns and meaning</option>
+          <option value="columns">Columns only</option>
+          <option value="meaning">Meaning only</option>
+        </select><svg class="icon"><use href="#icon-choose"/></svg></label>
+        <button class="main round" id="ask-button" title="Ask"><svg class="icon"><use href="#icon-ask"/></svg></button>
       </div>
-      <fieldset>
-        <legend>Search by</legend>
-        <label><input type="radio" name="only" value="" checked>columns and meaning</label>
-        <label><input type="radio" name="only" value="columns">columns only</label>
-        <label><input type="radio" name="only" value="meaning">meaning only</label>
-      </fieldset>
+      <p>Qwen can make mistakes, so check the sources. It does not remember earlier questions.</p>
     </form>
-    <div id="answers" aria-live="polite"></div>
   </section>
 
   <section id="documents" hidden>
@@ -105,6 +126,13 @@
   <dl id="document-cells"></dl>
   <details id="document-text"><summary>Full text</summary><pre dir="auto"></pre></details>
   <button type="button" id="remove-document">Remove this document</button>
+</dialog>
+
+<dialog id="remove-chat" aria-labelledby="remove-chat-title">
+  <h1 id="remove-chat-title">Delete this chat?</h1>
+  <p id="remove-chat-name" dir="auto"></p>
+  <p>Its questions and answers are deleted from this computer. Your documents stay.</p>
+  <form method="dialog" class="row"><button>Cancel</button><button id="remove-chat-now">Delete</button></form>
 </dialog>
 
 <dialog id="connection" aria-labelledby="connection-title">

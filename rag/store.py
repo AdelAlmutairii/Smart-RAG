@@ -1,12 +1,13 @@
 """Keeps everything on disk, in one folder:
 
-  table.db   SQLite: the documents and the columns Qwen filled in
+  table.db   SQLite: the documents, the columns Qwen filled in, and the chats
   vectors/   LanceDB, the vector database: every passage with its embedding
 """
 
 import json
 import re
 import sqlite3
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,12 @@ CREATE TABLE IF NOT EXISTS cells (
     value TEXT,  -- JSON; NULL is a blank: Qwen read the document and found no answer
     quote TEXT NOT NULL, doubtful TEXT, note TEXT NOT NULL, read_again INTEGER NOT NULL,
     PRIMARY KEY (document_id, column_name));
+CREATE TABLE IF NOT EXISTS questions (  -- those with the same chat_id are one chat
+    id INTEGER PRIMARY KEY AUTOINCREMENT, -- never given out twice: a chat can be removed while its answer is on the way
+    chat_id TEXT NOT NULL, question TEXT NOT NULL,
+    only_by TEXT,         -- columns or meaning; NULL for both
+    asked REAL NOT NULL,  -- when, in seconds since 1970
+    reply TEXT);          -- JSON, as the page shows it; NULL while the question is being answered
 """
 
 
@@ -172,6 +179,52 @@ class Store:
                     for name, c in cells.items()
                 ],
             )
+
+    # Chats
+
+    def chats(self) -> list[dict]:
+        """The chat that was used last comes first. A chat is called after its first question."""
+        chats = {}
+        # Not grouped by SQLite, which would copy every reply to do so. The page asks for this every second at times.
+        query = "SELECT chat_id, substr(question, 1, 100), reply IS NULL FROM questions ORDER BY id"
+        for chat_id, name, waiting in self._sql.execute(query):
+            name = name if len(name) < 100 else f"{name[:99]}…"
+            chat = chats.pop(chat_id, None) or {"id": chat_id, "name": name, "questions": 0, "waiting": 0}
+            chat["questions"] += 1
+            chat["waiting"] += waiting
+            chats[chat_id] = chat  # at the end again
+        return list(reversed(chats.values()))
+
+    def chat(self, chat_id: str) -> list[dict]:
+        query = "SELECT id, question, only_by, asked, reply FROM questions WHERE chat_id = ? ORDER BY id"
+        return [
+            {"id": question_id, "question": question, "only": only, "asked": asked, "reply": _load(reply)}
+            for question_id, question, only, asked, reply in self._sql.execute(query, (chat_id,))
+        ]
+
+    def add_question(self, chat_id: str, question: str, only: str | None) -> int:
+        with self._sql:
+            query = "INSERT INTO questions (chat_id, question, only_by, asked) VALUES (?, ?, ?, ?)"
+            return self._sql.execute(query, (chat_id, question, only, time.time())).lastrowid
+
+    def ask_again(self, question_id: int) -> tuple[str, str | None] | None:
+        """Clears the reply and returns the question. Returns None if it is being answered already, or gone."""
+        with self._sql:
+            query = "UPDATE questions SET reply = NULL, asked = ? WHERE id = ? AND reply IS NOT NULL RETURNING question, only_by"
+            rows = self._sql.execute(query, (time.time(), question_id)).fetchall()
+        return rows[0] if rows else None
+
+    def save_reply(self, question_id: int, reply: dict) -> None:
+        with self._sql:  # nothing to save if the chat was removed meanwhile
+            self._sql.execute("UPDATE questions SET reply = ? WHERE id = ?", (_dump(reply), question_id))
+
+    def close_open_questions(self, reply: dict) -> None:
+        with self._sql:
+            self._sql.execute("UPDATE questions SET reply = ? WHERE reply IS NULL", (_dump(reply),))
+
+    def remove_chat(self, chat_id: str) -> None:
+        with self._sql:
+            self._sql.execute("DELETE FROM questions WHERE chat_id = ?", (chat_id,))
 
 
 def _dump(value) -> str | None:

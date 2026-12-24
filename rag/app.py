@@ -1,7 +1,7 @@
 """The app: a page in the browser that talks to this program on the same computer.
 
-Slow work (finding Qwen, loading the search model, reading documents) happens in the background. The page
-asks for the status meanwhile.
+Slow work (finding Qwen, loading the search model, reading documents, answering questions) happens in the
+background. The page asks for the status meanwhile.
 """
 
 import io
@@ -13,6 +13,7 @@ import shutil
 import socket
 import threading
 import time
+import traceback
 import urllib.request
 import uuid
 import webbrowser
@@ -107,6 +108,7 @@ class Service:
         self._lock, self._reading, self._again = threading.Lock(), False, False
 
     def start(self) -> None:
+        self.workspace.store().close_open_questions({"problem": "The app was closed before this was answered."})
         self.qwen.start()
         self.embedder.start()
         self.read()
@@ -159,7 +161,8 @@ class Service:
     def status(self) -> dict:
         self.qwen.start()  # does nothing if it is there, else has another look
         settings, qwen = self.workspace.settings(), self.qwen.value
-        columns, rows = self.workspace.columns(), self.workspace.store().cells(self.workspace.columns())
+        store, columns = self.workspace.store(), self.workspace.columns()
+        rows = store.cells(columns)
         return {
             "folder": str(self.workspace.folder),
             "qwen": {
@@ -181,6 +184,7 @@ class Service:
             "documents": len(rows),
             "columns": len(columns),
             "cells": {"read": sum(map(len, rows.values())), "total": len(rows) * len(columns)},
+            "chats": store.chats(),
         }
 
     def table(self) -> dict:
@@ -196,21 +200,48 @@ class Service:
             "unreadable": [{"id": u.id, "name": u.name, "reason": u.reason} for u in self.unreadable],
         }
 
-    def ask(self, question: str, only: str | None) -> dict:
-        if self.qwen.value is None:
-            raise HTTPException(503, "Qwen is not connected yet.")
-        started, columns, store = time.time(), self.workspace.columns(), self.workspace.store()
+    # Chats
+
+    def ask(self, question: str, only: str | None, chat_id: str | None) -> dict:
+        """Returns at once: the question is saved, and the page finds the reply in the chat when it is there.
+        So the page can show another chat meanwhile, or be closed."""
+        chat_id = chat_id or uuid.uuid4().hex
+        question_id = self.workspace.store().add_question(chat_id, question, only)
+        threading.Thread(target=self._answer, args=(question_id, question, only), daemon=True).start()
+        return {"chat": chat_id}
+
+    def ask_again(self, question_id: int) -> None:
+        if asked := self.workspace.store().ask_again(question_id):
+            threading.Thread(target=self._answer, args=(question_id, *asked), daemon=True).start()
+
+    def _answer(self, question_id: int, question: str, only: str | None) -> None:
         try:
-            search = self.workspace.settings().search
-            reply = ask(question, columns, store, self.qwen.value, self.embedder.wait(), search, only)
-        except openai.OpenAIError as error:
+            reply = self._reply_to(question, only)
+        except (openai.OpenAIError, RuntimeError, ConfigError) as error:  # RuntimeError: the search model could not be loaded
             if isinstance(error, openai.APIConnectionError) and not isinstance(error, openai.APITimeoutError):
                 self.qwen.start(again=True)
-            raise HTTPException(503, explain(error)) from None
-        except RuntimeError as error:  # the search model could not be loaded
-            raise HTTPException(503, str(error)) from None
+            reply = {"problem": explain(error)}
+        except Exception:
+            traceback.print_exc()
+            reply = {"problem": "Something went wrong. The window in which the app runs shows the details."}
+        self.workspace.store().save_reply(question_id, reply)
+
+    def _reply_to(self, question: str, only: str | None) -> dict:
+        if self.qwen.value is None:
+            return {"problem": "Qwen is not connected yet."}
+        started, columns, store = time.time(), self.workspace.columns(), self.workspace.store()
+        search = self.workspace.settings().search
+        reply = ask(question, columns, store, self.qwen.value, self.embedder.wait(), search, only)
         unread = sum(len(columns) - len(row) for row in store.cells(columns).values())
-        return _reply(reply) | {"question": question, "unread": unread, "seconds": round(time.time() - started, 1)}
+        return _reply(reply) | {"unread": unread, "seconds": round(time.time() - started, 1)}
+
+    def chat(self, chat_id: str) -> list[dict]:
+        if chat := self.workspace.store().chat(chat_id):
+            return chat
+        raise HTTPException(404, "This chat is not there any more.")
+
+    def remove_chat(self, chat_id: str) -> None:
+        self.workspace.store().remove_chat(chat_id)
 
     # What the page can change
 
@@ -321,6 +352,7 @@ def _reply(reply: Reply) -> dict:
 class Question(BaseModel):
     question: str
     only: str | None = None
+    chat: str | None = None  # None starts a new one
 
 
 class ColumnEntry(BaseModel):
@@ -364,7 +396,21 @@ def create_app(service: Service, port: int = PORT) -> FastAPI:
     def answer(body: Question) -> dict:
         if not body.question.strip():
             raise HTTPException(400, "Type a question first.")
-        return service.ask(body.question.strip(), body.only or None)
+        return service.ask(body.question.strip(), body.only or None, body.chat)
+
+    @app.post("/api/questions/{question_id}/again")
+    def answer_again(question_id: int) -> dict:
+        service.ask_again(question_id)
+        return {}
+
+    @app.get("/api/chats/{chat_id}")
+    def chat(chat_id: str) -> list[dict]:
+        return service.chat(chat_id)
+
+    @app.delete("/api/chats/{chat_id}")
+    def remove_chat(chat_id: str) -> dict:
+        service.remove_chat(chat_id)
+        return {}
 
     @app.get("/api/table")
     def table() -> dict:

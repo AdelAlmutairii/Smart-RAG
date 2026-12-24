@@ -20,10 +20,12 @@ The first start downloads about 1.6 GB, which takes a while. Then the app opens 
 
 1. Under **Columns**, write the questions Qwen should answer about every document. Say exactly what you want: the unit of a number, which of several dates, what does not count.
 2. Under **Documents**, add files or a folder: Word, PDF, PowerPoint, Excel, web pages or plain text.
-3. Under **Ask**, ask your question.
+3. Choose **New chat** and ask your question.
 
 You can change columns or add documents at any time. Only what is new or changed is read again.
 
+- **Your chats** are in the list on the left, named after their first question. To delete one, point at it and click the bin.
+- **Every question stands on its own.** Qwen does not remember the earlier ones in a chat. Ask "How long was the Riyadh office closed?", not "And how long was it closed?"
 - **Check before you rely on it.** Qwen is a small model and makes mistakes, most of all in columns that hold several names. Click a document to see the quote behind each value.
 - **A blank is not a "no".** The document does not say. A value with a question mark failed a check and counts as blank.
 - **Scanned pages** have no text. Run text recognition (OCR) on them first.
@@ -41,6 +43,7 @@ You can change columns or add documents at any time. Only what is new or changed
 ## Privacy
 
 - **Your documents stay on your PC.** There is no account, no API key and no online service, and the app sends no usage statistics. It needs the internet for the installation only.
+- **Your chats stay on your PC too,** in the app's `data` folder, until you delete them. A chat keeps the passages it quotes, also after you remove the document they come from.
 - **The exceptions are yours to choose.** If you enter the address of a Qwen on another computer, or the name of an Ollama model that ends in "cloud", the text of your documents is sent there.
 - **Ollama is a separate program.** It downloads its own updates. [According to its makers](https://docs.ollama.com/faq), they do not see your questions or documents when the model runs on your PC.
 

@@ -26,7 +26,8 @@ async function api(path, method = "GET", body) {
   }
   if (response.ok) return response.json();
   const { detail } = await response.json().catch(() => ({}));
-  throw new Error(typeof detail === "string" ? detail : "Something went wrong. The window in which the app runs shows the details.");
+  const message = typeof detail === "string" ? detail : "Something went wrong. The window in which the app runs shows the details.";
+  throw Object.assign(new Error(message), { status: response.status });
 }
 
 const count = (number, noun) => `${number.toLocaleString("en")} ${noun}${number === 1 ? "" : "s"}`;
@@ -49,8 +50,10 @@ async function refresh() {
       showTable();
       if (!columnsChanged) showColumns();
     }
+    showChats();
     showStatus();
-    if (status.reading.running || status.embedder.state === "loading" || status.qwen.state === "loading") wait = 1000;
+    if (versionOf(openChat()) !== shown.version) await showChat();
+    if (status.reading.running || status.embedder.state === "loading" || status.qwen.state === "loading" || status.chats.some((chat) => chat.waiting)) wait = 1000;
     else if (status.qwen.state === "missing") wait = 4000;
   } catch (error) {
     notice(h("p", { className: "problem" }, error.message));
@@ -105,49 +108,153 @@ function step(id, done, text) {
   $(id).querySelector("p").textContent = text;
 }
 
+const openPage = () => ["documents", "columns"].find((name) => location.hash === `#/${name}`) ?? "ask";
+const openChat = () => location.hash.match(/^#\/chat\/(\w+)$/)?.[1];
+
 function showPage() {
-  const page = ["documents", "columns"].find((name) => location.hash === `#/${name}`) ?? "ask";
-  const isNew = status && !status.documents && !table.unreadable.length && !status.reading.running;
+  const page = openPage(), chat = openChat();
+  const isNew = status && !chat && !status.documents && !table.unreadable.length && !status.reading.running;
   $("welcome").hidden = page !== "ask" || !isNew;
   $("ask").hidden = page !== "ask" || isNew;
+  $("greeting").hidden = Boolean(chat);
+  $("thread").hidden = !chat;
   for (const name of ["documents", "columns"]) $(name).hidden = page !== name;
   for (const link of document.querySelectorAll("nav a")) {
-    if (link.hash === `#/${page}`) link.setAttribute("aria-current", "page");
+    if (link.hash === (chat ? location.hash : `#/${page}`)) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
 }
 
-// Asking
+// The side
 
-$("ask-form").addEventListener("submit", (event) => {
+const narrow = matchMedia("(max-width: 860px)");
+function showSide(flipped) {
+  document.body.classList.toggle("flipped", flipped);
+  $("menu").setAttribute("aria-expanded", flipped === narrow.matches);
+}
+$("menu").addEventListener("click", () => showSide(!document.body.classList.contains("flipped")));
+narrow.addEventListener("change", () => showSide(false));
+const closeSide = () => narrow.matches && showSide(false);
+$("shade").addEventListener("click", closeSide);
+$("side").addEventListener("click", ({ target }) => {
+  if (!target.closest("a")) return;
+  closeSide();
+  startTyping(); // also if this page was open already
+});
+addEventListener("keydown", ({ key }) => key === "Escape" && closeSide());
+
+/** Not on a phone, where the keyboard would cover half of the page. */
+const startTyping = () => narrow.matches || $("question").focus();
+
+// Chats. The program keeps them; the page asks for the open one again when the status says that it has changed.
+
+const versionOf = (id) => JSON.stringify(status?.chats.find((chat) => chat.id === id)) ?? "";
+
+const rows = new Map(); // the list at the side, by chat
+
+/** Changes only what is different: nothing is replaced under the pointer, and the keyboard keeps its place. */
+function showChats() {
+  $("chats-title").hidden = !status.chats.length;
+  for (const [id, row] of rows) {
+    if (status.chats.some((chat) => chat.id === id)) continue;
+    row.remove();
+    rows.delete(id);
+  }
+  const list = $("chats");
+  status.chats.forEach((chat, place) => {
+    if (!rows.has(chat.id)) rows.set(chat.id, chatRow(chat));
+    const row = rows.get(chat.id);
+    row.classList.toggle("waiting", chat.waiting > 0);
+    if (list.children[place] !== row) list.insertBefore(row, list.children[place]);
+  });
+}
+
+function chatRow({ id, name }) {
+  const row = $("chat-row").content.firstElementChild.cloneNode(true);
+  const [link, button] = row.children;
+  link.href = `#/chat/${id}`;
+  link.title = link.firstElementChild.textContent = name;
+  button.title = `Delete "${name}"`;
+  button.addEventListener("click", () => removeChat(id, name));
+  return row;
+}
+
+function removeChat(id, name) {
+  $("remove-chat-name").textContent = name;
+  $("remove-chat-now").onclick = () => api(`chats/${id}`, "DELETE").then(() => {
+    if (id === openChat()) location.replace("#/ask");
+    refresh();
+  }, (error) => alert(error.message));
+  $("remove-chat").showModal();
+}
+
+let shown = { version: null, cards: new Map() }; // the open chat as it is on the page
+let requests = 0;
+
+/** Brings the open chat up to date. Answers that are there already are left alone, with whatever was unfolded in them. */
+async function showChat() {
+  if (openPage() !== "ask") return; // the chat waits behind the other pages as it is
+  const id = openChat(), version = versionOf(id), request = ++requests;
+  if (id !== shown.id) {
+    shown = { id, version: null, cards: new Map() };
+    $("thread").replaceChildren();
+  }
+  let questions = [];
+  try {
+    if (id) questions = await api(`chats/${id}`);
+  } catch (error) {
+    if (error.status !== 404) throw error;
+    if (id === openChat()) location.replace("#/ask"); // it was removed in another window
+    return;
+  }
+  if (request !== requests) return; // something newer is on its way
+  shown.version = version;
+
+  const before = shown.cards.size;
+  for (const { id, question, only, asked, reply } of questions) {
+    const card = shown.cards.get(id) ?? h("div", { className: "answer" });
+    const state = reply ? reply.problem ?? "answered" : `asked at ${asked}`;
+    if (card.state === state) continue;
+    card.state = state;
+    if (!shown.cards.has(id)) $("thread").append(h("article", { className: "turn" }, h("h2", { dir: "auto" }, question), card));
+    shown.cards.set(id, card);
+    if (!reply) {
+      card.setAttribute("aria-live", "polite"); // for screen readers: the answer when it comes, but not every second until then
+      card.replaceChildren(h("p", { className: "waiting", "aria-live": "off", "data-asked": asked }, "Searching"));
+    } else if (!reply.problem) card.replaceChildren(...answer(reply, only));
+    else card.replaceChildren(h("p", { className: "problem" }, reply.problem), h("button", { type: "button", onclick: () => askAgain(id) }, "Ask again"));
+  }
+  if (shown.cards.size > before) $("thread").lastElementChild.scrollIntoView();
+}
+
+setInterval(() => {
+  for (const clock of document.querySelectorAll(".answer > .waiting")) clock.textContent = `Searching, ${Math.round(Date.now() / 1000 - clock.dataset.asked)} s`;
+}, 1000);
+
+const askAgain = (id) => api(`questions/${id}/again`, "POST").catch((error) => alert(error.message)).then(showChat).finally(refresh);
+
+$("ask-form").addEventListener("submit", async (event) => {
   event.preventDefault();
-  const question = $("question").value.trim();
-  if (question) ask(question);
+  const question = $("question").value.trim(), here = openChat();
+  if (!question) return;
+  $("question").value = "";
+  startTyping();
+  let chat;
+  try {
+    ({ chat } = await api("ask", "POST", { question, only: $("only").value, chat: here }));
+  } catch (error) {
+    $("question").value ||= question; // so that it does not have to be typed again
+    return alert(error.message);
+  }
+  if (!here && !openChat() && openPage() === "ask") location.hash = `/chat/${chat}`;
+  else await showChat().catch(() => {}); // `refresh` tries again
+  refresh();
 });
 $("question").addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
   event.preventDefault();
   if (!$("ask-button").disabled) $("ask-form").requestSubmit();
 });
-
-async function ask(question) {
-  const only = document.querySelector("[name=only]:checked").value;
-  const title = h("h2", { dir: "auto" }, question);
-  const waiting = h("p", {}, "Searching");
-  const card = h("article", { className: "answer" }, title, waiting);
-  $("answers").prepend(card);
-  $("question").value = "";
-  const started = Date.now();
-  const clock = setInterval(() => (waiting.textContent = `Searching, ${Math.round((Date.now() - started) / 1000)} s`), 1000);
-  try {
-    card.replaceChildren(title, ...answer(await api("ask", "POST", { question, only }), only));
-  } catch (error) {
-    card.replaceChildren(title, h("p", { className: "problem" }, error.message),
-      h("button", { type: "button", onclick: () => { card.remove(); ask(question); } }, "Ask again"));
-  }
-  clearInterval(clock);
-  refresh();
-}
 
 function answer(reply, only) {
   const parts = [];
@@ -254,7 +361,7 @@ function cell(content) {
 
 function showDocument(id) {
   const row = table.documents.find((document) => document.id === id);
-  if (!row) return;
+  if (!row) return alert("This document is not in the app any more.");
   $("document-name").textContent = row.name;
   $("document-cells").replaceChildren(...table.columns.flatMap((column) => {
     const content = row.cells[column.name];
@@ -399,6 +506,11 @@ $("connection-form").addEventListener("submit", async (event) => {
   refresh();
 });
 
-addEventListener("hashchange", showPage);
+addEventListener("hashchange", () => {
+  showPage();
+  startTyping();
+  showChat().catch(refresh); // which says what is wrong, and tries again
+});
+showSide(false);
 showColumns();
-refresh();
+refresh().then(startTyping);

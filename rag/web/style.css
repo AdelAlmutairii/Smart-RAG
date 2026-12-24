@@ -4,6 +4,7 @@
   color-scheme: only light;  /* also where the browser or Windows is set to dark */
   --paper: #fff;
   --raised: #f3f5f8;
+  --pressed: #e6eaf1;
   --ink: #10131a;
   --soft: #545c6b;
   --line: #d5dae2;
@@ -14,11 +15,12 @@
   --red: #b3121d;
   --green: #1c8a4d;
   --serif: "Iowan Old Style", Charter, "Palatino Linotype", Georgia, serif;
+  --sans: system-ui, "Segoe UI", Roboto, sans-serif;
 }
 
 * { box-sizing: border-box; min-width: 0; }
 [hidden] { display: none !important; }
-body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 system-ui, "Segoe UI", Roboto, sans-serif; overflow-x: clip; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.55 var(--sans); }
 h1, h2 { font-family: var(--serif); font-weight: 600; line-height: 1.15; margin: 0; overflow-wrap: anywhere; }
 h1 { font-size: clamp(28px, 4vw, 42px); }
 h2 { font-size: 21px; }
@@ -34,11 +36,13 @@ button:hover, .button:hover { border-color: var(--soft); }
 button.main { background: var(--blue); border-color: var(--blue); color: var(--paper); font-weight: 600; }
 button.main:hover { filter: brightness(1.12); }
 button:disabled { opacity: .5; cursor: default; }
-button.quiet, button.link, button.name, button.cite { background: none; border: 0; }
+button.quiet, button.link, button.name, button.cite, button.round { background: none; border: 0; }
 button.link, button.name { padding: 0; min-height: 0; display: inline; color: var(--blue); text-align: start; text-decoration: underline; text-underline-offset: 3px; }
 button.name { max-width: 260px; overflow-wrap: break-word; display: inline-block; }
+button.round { flex: none; width: 42px; padding: 0; justify-content: center; border-radius: 50%; }
+button.round:hover { background: var(--pressed); }
+.icon { flex: none; width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 input, textarea, select { font: inherit; color: inherit; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; min-height: 42px; width: 100%; }
-input[type=radio] { width: auto; min-height: 0; accent-color: var(--blue); margin: 0 6px 0 0; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .scroll { overflow-x: auto; }
 
@@ -50,26 +54,43 @@ mark, .from-columns { background: var(--blue-wash); color: var(--blue); border-r
 .doubtful::after { content: " ?"; }
 .unread { color: var(--soft); font-size: 14px; }
 
-header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 28px; padding: 10px max(4vw, 16px); border-bottom: 1px solid var(--line); }
-header .name { display: flex; align-items: center; gap: 10px; font: 600 19px var(--serif); color: var(--ink); text-decoration: none; }
-nav { display: flex; gap: 22px; flex: 1; }
-nav a { color: var(--soft); text-decoration: none; padding: 9px 0; border-bottom: 2px solid transparent; }
-nav a:hover { color: var(--ink); }
-nav a[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--blue); }
-nav span { font-weight: 400; color: var(--soft); }
-#model { font-size: 14px; color: var(--soft); padding-inline: 0; }
+/* The frame: pages and chats at the side, and next to them the page that is open. `flipped` means that the
+   side is not as it usually is: folded up on a wide screen, unfolded over the page on a narrow one. */
+body { display: grid; grid-template: auto auto minmax(0, 1fr) / auto minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+#menu { position: fixed; inset: 10px auto auto 14px; z-index: 3; }
+#shade { display: none; }
+nav { grid-area: 1 / 1 / -1; width: 284px; padding: 64px 14px 14px; background: var(--raised); display: flex; flex-direction: column; gap: 2px; }
+nav a { display: flex; align-items: center; gap: 12px; min-height: 42px; padding: 0 10px; border-radius: 21px; color: var(--ink); font-size: 15px; text-decoration: none; }
+nav a:hover { background: var(--pressed); }
+nav :is(a, button):focus-visible { outline-offset: -2px; }
+nav a[aria-current] { background: var(--blue-wash); color: var(--blue); }
+nav a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav small { font-size: 14px; color: var(--soft); }
+nav h2 { font: 500 14px var(--sans); color: var(--soft); padding: 20px 10px 6px; }
+#chats { list-style: none; margin: 0 -14px 0 0; padding: 0 14px 0 0; overflow-y: auto; scrollbar-width: thin; }
+#chats li { position: relative; }
+#chats span { flex: 1; }
+#chats button { position: absolute; inset: 0 0 auto auto; opacity: 0; }
+#chats button:hover { background: var(--line); }
+#chats :is(li:hover, li:focus-within, li:has([aria-current])) button { opacity: 1; }
+#chats :is(li:hover, li:focus-within, li:has([aria-current])) a { padding-right: 44px; }
+@media (hover: none) { #chats button { opacity: 1; } #chats a { padding-right: 44px; } }
+#chats .waiting a::after { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--blue); }
+header { grid-area: 1 / 2; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 62px; padding: 8px 22px; }
+header .name { font-size: 20px; color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#model { flex: none; font-size: 14px; color: var(--soft); padding-inline: 0; }
 #model-name { max-width: 42vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-header img { flex: none; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--soft); margin-inline-end: 8px; flex: none; }
 .ready .dot { background: var(--green); }
 .missing .dot { background: var(--orange); }
 
-#notice { background: var(--raised); padding: 12px max(4vw, 16px); display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+#notice { grid-area: 2 / 2; background: var(--raised); padding: 12px 22px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 #notice p { margin: 0; flex: 1 1 300px; max-width: none; overflow-wrap: anywhere; }
 #notice progress { flex: 1 1 100%; width: 100%; height: 6px; accent-color: var(--blue); }
 .problem { color: var(--red); }
 
-main { max-width: 1240px; margin: auto; padding: clamp(24px, 4vw, 52px) max(4vw, 16px) 80px; }
+main { grid-area: 3 / 2; overflow-y: auto; }
+main > :not(#ask) { max-width: 1240px; margin: auto; padding: clamp(16px, 3vw, 36px) max(3vw, 16px) 80px; }
 .head { display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center; margin-bottom: 18px; }
 
 #welcome { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(32px, 5vw, 72px); align-items: start; }
@@ -86,22 +107,38 @@ figure th { font-weight: 400; color: var(--soft); width: 45%; }
 figure td { color: var(--blue); }
 figcaption p:last-child { margin: 0; }
 
-#ask-form label[for] { display: block; font: 600 clamp(26px, 3.4vw, 36px)/1.15 var(--serif); margin-bottom: 14px; }
-.field { display: flex; gap: 12px; align-items: end; border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
-.field:focus-within { border-color: var(--blue); }
-#question { border: 0; border-radius: 0; padding: 6px 0; font-size: 20px; resize: none; field-sizing: content; max-height: 200px; }
+/* The chat. In a new one, the greeting and the field are in the middle; later the thread takes all the room above the field. */
+#ask { height: 100%; display: flex; flex-direction: column; justify-content: center; }
+#greeting { text-align: center; padding: 0 16px 28px; }
+#greeting h1 { font: 500 clamp(26px, 3.4vw, 36px)/1.2 var(--sans); margin-top: 14px; }
+#ask-form { position: relative; width: 100%; max-width: 792px; margin: 0 auto; padding: 0 16px 12px; box-shadow: 0 -14px 14px var(--paper); }
+#ask-form p { margin: 8px auto 0; max-width: none; text-align: center; font-size: 13px; color: var(--soft); }
+.field { display: flex; align-items: end; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 28px; box-shadow: 0 2px 12px rgb(16 19 26 / .08); }
+.field:focus-within { box-shadow: 0 2px 14px rgb(16 19 26 / .16); }
+#question { flex: 1; border: 0; background: none; padding: 9px 6px; resize: none; field-sizing: content; max-height: 200px; }
 #question:focus { outline: none; }
-fieldset { border: 0; padding: 0; margin: 12px 0 20px; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 15px; color: var(--soft); }
-legend { float: inline-start; padding: 0; }
+.choice { position: relative; flex: none; color: var(--soft); font-size: 14px; }
+.choice select { appearance: none; width: auto; max-width: 100%; border: 0; border-radius: 21px; padding: 8px 32px 8px 14px; cursor: pointer; }
+.choice select:hover { background: var(--pressed); }
+.choice .icon { position: absolute; inset: 11px 8px auto auto; width: 20px; height: 20px; pointer-events: none; }
+#ask-button { background: var(--blue); }
 
-.answer { border-top: 1px solid var(--line); margin-top: 36px; padding-top: 24px; }
-.answer h2 { font-size: 25px; margin-bottom: 10px; }
+#thread { flex: 1; overflow-y: auto; scrollbar-gutter: stable both-edges; container-type: size; }
+.turn { max-width: 792px; margin: auto; padding: 12px 16px 32px; }
+.turn:last-child { min-height: 100cqh; }  /* so that the newest question can always scroll to the top */
+.turn h2 { width: fit-content; max-width: min(100%, 560px); margin: 0 0 24px auto; padding: 11px 20px; background: var(--pressed); border-radius: 24px 4px 24px 24px; font: inherit; white-space: pre-wrap; }
+.answer { position: relative; padding-inline-start: 46px; }
+.answer::before { content: ""; position: absolute; inset: 0 auto auto 0; width: 28px; height: 28px; background: url("/icon.svg") center / contain; }
 .answer h3 { font-size: 16px; margin: 24px 0 8px; }
 .looking-for { font-size: 15px; color: var(--soft); }
 .looking-for span { margin-inline-end: 6px; }
-.text { font-size: 18px; }
-.figure { font: 600 44px/1.1 var(--serif); margin: 14px 0 4px; }
-.figure small { font: 16px system-ui, sans-serif; color: var(--soft); }
+.text p { max-width: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .answer:has(> .waiting)::before, #chats .waiting a::after { animation: waiting .9s ease-in-out infinite alternate; }
+  @keyframes waiting { to { opacity: .3; } }
+}
+.figure { font: 500 40px/1.1 var(--sans); margin: 14px 0 4px; }
+.figure small { font: 16px var(--sans); color: var(--soft); }
 button.cite { display: inline; min-height: 0; padding: 0 5px; margin: 0 1px; font-size: 13px; font-weight: 600; background: var(--raised); border-radius: 4px; color: var(--blue); vertical-align: 2px; }
 .answer details { margin-top: 12px; }
 summary { cursor: pointer; padding: 6px 0; }
@@ -138,6 +175,10 @@ dd .value { font-size: 18px; }
 dd q { display: block; font-family: var(--serif); color: var(--soft); margin-top: 4px; }
 dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--raised); padding: 16px; border-radius: 8px; max-height: 420px; overflow-y: auto; }
 #remove-document { margin-top: 16px; color: var(--red); }
+#remove-chat { width: min(440px, calc(100vw - 32px)); }
+#remove-chat h1 { font: 500 22px/1.2 var(--sans); }
+#remove-chat .row { justify-content: end; margin-top: 22px; }
+#remove-chat-now { color: var(--red); }
 #connection details { border-top: 1px solid var(--line); padding: 8px 0; }
 #connection summary { font-weight: 600; }
 #connection ol { margin: 6px 0; padding-inline-start: 22px; }
@@ -148,14 +189,34 @@ dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--r
 #drop { display: none; position: fixed; inset: 12px; border: 3px dashed var(--blue); border-radius: 18px; background: color-mix(in srgb, var(--paper) 88%, transparent); place-items: center; font: 600 34px var(--serif); color: var(--blue); z-index: 9; pointer-events: none; }
 .dropping #drop { display: grid; }
 
+@media (min-width: 861px) {
+  .flipped nav { width: 70px; }
+  .flipped nav > :is(h2, ul), .flipped nav > a > :not(.icon) { display: none; }
+}
 @media (max-width: 860px) {
+  nav { position: fixed; inset: 0 auto 0 0; z-index: 2; width: min(300px, 86vw); visibility: hidden; transform: translateX(-100%); transition: transform .2s, visibility .2s; }
+  .flipped nav { visibility: visible; transform: none; }
+  .flipped #shade { display: block; position: fixed; inset: 0; z-index: 1; background: rgb(10 14 20 / .4); }
+  header { padding-left: 66px; }
   #welcome { grid-template-columns: minmax(0, 1fr); }
   .column { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .column > :is(.question, .options) { grid-column: 1 / -1; }
   .column > button { margin-top: 0; justify-self: start; }
 }
 @media (max-width: 560px) {
-  nav { order: 3; flex: 1 0 100%; }
-  header .name { flex: 1; }
+  .field { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
+  #question { grid-area: 1 / 1 / auto / -1; padding-inline: 12px; }
+  .choice { justify-self: start; max-width: 100%; }
+  .answer { padding: 40px 0 0; }
   #table tbody th { position: static; }
+}
+@media (max-height: 420px) {
+  nav { overflow-y: auto; }
+  #chats { flex: none; overflow: visible; }
+  #ask-form p { display: none; }
+}
+@media print {
+  body, #ask { display: block; height: auto; overflow: visible; }
+  main, #thread { overflow: visible; container-type: normal; }
+  nav, #menu, header, #ask-form { display: none; }
 }

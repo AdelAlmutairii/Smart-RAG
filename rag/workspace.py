@@ -1,4 +1,4 @@
-"""The folder with everything that is yours: documents, columns, the filled table and the vectors.
+"""The folder with everything that is yours: documents, columns, the filled table, the vectors and the chats.
 
 It is data/, which git ignores, so nothing in it ends up on GitHub.
 """
